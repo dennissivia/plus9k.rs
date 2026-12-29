@@ -3,10 +3,15 @@ name: GitHub CI
 on:
   push:
     branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   test:
@@ -18,9 +23,51 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - run: docker build -t plus9k:ci .
+      - name: Check release references
+        run: |
+          version="v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
+          test "$(yq -r '.runs.image' action.yml)" = "docker://ghcr.io/dennissivia/plus9k:$version"
+          grep -F "uses: dennissivia/plus9k.rs@$version" README.md
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "$version"
+          fi
+      - name: Build the static image
+        run: |
+          docker build -t plus9k:ci \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
       - name: Check the static image with an ordinary comment
         run: |
           docker run --rm --network none -v "$PWD/tests/fixtures:/data:ro" \
             -e GITHUB_EVENT_PATH=/data/comment.json -e GITHUB_TOKEN=test plus9k:ci \
             | grep -Fx 'Comment seems legit.'
+      - name: Save tested release image
+        if: github.ref_type == 'tag'
+        run: docker save plus9k:ci | gzip > plus9k.tar.gz
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: release-image
+          path: plus9k.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.ref_type == 'tag' && github.repository == 'dennissivia/plus9k.rs'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-image
+      - name: Publish the tested image to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/dennissivia/plus9k:$GITHUB_REF_NAME"
+          docker load -i plus9k.tar.gz
+          docker tag plus9k:ci "$image"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"

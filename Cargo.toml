@@ -1,6 +1,6 @@
 [package]
 name = "plus9k"
-version = "0.1.0"
+version = "1.1.0"
 authors = ["Dennis Sivia <dev@d-coded.de>"]
 edition = "2024"
 
