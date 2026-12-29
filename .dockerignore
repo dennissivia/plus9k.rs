@@ -1,2 +1,4 @@
-target
-*.md
+*
+!Cargo.toml
+!Cargo.lock
+!src/

@@ -1,10 +1,8 @@
-use regex::Regex;
+use reqwest::blocking::{Client, RequestBuilder};
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use serde::{Deserialize, Serialize};
-use std::fs::File;
-use std::io::prelude::*;
 
-const DEFAULT_MESSAGE : &str = r#"
+const DEFAULT_MESSAGE: &str = r#"
 Thanks for supporting this discussion by sharing your opinion. ❤️
 Did you know? Dedicated +1-comments can make it hard to follow the discussion.
 Sharing your support via emoji reactions on comments avoids that problem and helps us get a complete picture of everybody's opinion.
@@ -47,29 +45,18 @@ struct CreateComment {
 }
 
 fn get_message(maybe_message: Option<String>) -> String {
-    maybe_message.map_or(default_message(), |text| {
-        if text.is_empty() {
-            default_message()
-        } else {
-            text
-        }
-    })
+    maybe_message
+        .filter(|message| !message.is_empty())
+        .unwrap_or_else(default_message)
 }
 
 fn read_payload(path: String) -> std::io::Result<String> {
     println!("opening event payload file: {}", path);
-    let mut file = File::open(path)?;
-    let mut contents = String::new();
-    file.read_to_string(&mut contents)?;
-    return Ok(contents);
+    std::fs::read_to_string(path)
 }
 
-// TODO add more rules like:
-// * +1 and at most 4 characters
-// * also need
-// * +1!
 fn is_plus_one(comment: &str) -> bool {
-    Regex::new(r"^\+1[!]*$").unwrap().is_match(comment)
+    comment.trim_end_matches('!') == "+1"
 }
 
 // TODO make API request to get recent comments and check for bot comments to de-noise
@@ -82,37 +69,17 @@ fn should_reply(payload: &Payload) -> bool {
     is_plus_one(&payload.comment.body) || already_responded(payload.issue.id)
 }
 
-fn reply(
-    token: String,
-    issue_number: &usize,
-    repo_name: &String,
-    message: String,
-) -> Result<String, serde_json::error::Error> {
-    let new_comment = CreateComment { body: message };
-
-    let client = reqwest::Client::new();
-    let url: String = format!(
+fn reply_request(token: &str, payload: &Payload, message: String) -> RequestBuilder {
+    let url = format!(
         "https://api.github.com/repos/{}/issues/{}/comments",
-        repo_name, issue_number
+        payload.repository.full_name, payload.issue.number
     );
-
-    let res = client
-        .post(&url[..])
+    Client::new()
+        .post(url)
         .header(USER_AGENT, "Plus9k GitHub Action")
         .header(CONTENT_TYPE, "application/vnd.github.antiope-preview+json")
-        .header(AUTHORIZATION, String::from(format!("token {}", token)))
-        .json(&new_comment)
-        .send();
-
-    match res {
-        Ok(good_result) => {
-            println!("Request failed {:?}", good_result);
-        }
-        Err(err) => {
-            println!("Request failed {:?}", err);
-        }
-    }
-    Ok(String::from("Success"))
+        .header(AUTHORIZATION, format!("token {token}"))
+        .json(&CreateComment { body: message })
 }
 
 pub fn run(token: String, path: String, maybe_message: Option<String>) -> Option<String> {
@@ -121,15 +88,17 @@ pub fn run(token: String, path: String, maybe_message: Option<String>) -> Option
     let contents = read_payload(path).ok()?;
     let payload: Payload = serde_json::from_str(&contents).ok()?;
 
-    // println!("payload: {:?}", payload);
     if should_reply(&payload) {
-        let response = reply(
-            token,
-            &payload.issue.number,
-            &payload.repository.full_name,
-            message,
-        );
-        response.ok()
+        match reply_request(&token, &payload, message)
+            .send()
+            .and_then(|res| res.error_for_status())
+        {
+            Ok(_) => Some(String::from("Success")),
+            Err(err) => {
+                eprintln!("Request failed: {err}");
+                None
+            }
+        }
     } else {
         Some(String::from("Comment seems legit."))
     }
@@ -138,6 +107,10 @@ pub fn run(token: String, path: String, maybe_message: Option<String>) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn comment_event() -> Payload {
+        serde_json::from_str(include_str!("../tests/fixtures/comment.json")).unwrap()
+    }
 
     #[test]
     fn plus_one_is_detected() {
@@ -152,6 +125,42 @@ mod tests {
     #[test]
     fn normal_comments_are_fine() {
         assert!(!is_plus_one("This is a great idea. I like it. Sweet!"));
+    }
+
+    #[test]
+    fn only_exclamations_may_follow_plus_one() {
+        for body in ["+10", "+1 more", "+1! ", "+1\n", " +1"] {
+            assert!(!is_plus_one(body), "{body:?}");
+        }
+    }
+
+    #[test]
+    fn ordinary_event_skips_reply() {
+        assert!(!should_reply(&comment_event()));
+    }
+
+    #[test]
+    fn plus_one_builds_authenticated_comment() {
+        let mut payload = comment_event();
+        payload.comment.body = "+1".into();
+        assert!(should_reply(&payload));
+        let message = "Use a \"reaction\" instead ❤️";
+        let request = reply_request("test-token", &payload, get_message(Some(message.into())))
+            .build()
+            .unwrap();
+
+        assert_eq!(request.method(), reqwest::Method::POST);
+        assert_eq!(
+            request.url().as_str(),
+            "https://api.github.com/repos/example/project/issues/42/comments"
+        );
+        assert_eq!(request.headers()[AUTHORIZATION], "token test-token");
+        assert_eq!(request.headers()[USER_AGENT], "Plus9k GitHub Action");
+        let body = request.body().unwrap().as_bytes().unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(body).unwrap(),
+            serde_json::json!({"body": message})
+        );
     }
 
     #[test]

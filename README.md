@@ -49,6 +49,20 @@ Make sure to use a reaction next time to upvote an idea.
 
 It can be changed via the `MESSAGE` input, as shown in the example above.
 
+## Building and testing
+
+Rustup selects the pinned Rust toolchain. Run `cargo test --locked` to check
+comment matching and the GitHub request without posting a comment.
+
+Build the action with `docker build -t plus9k:local .`. The final x86-64
+Linux image uses `scratch` and contains the stripped, statically linked musl
+binary and the CA bundle used by Rustls. To check it offline, run
+
+```sh
+docker run --rm --network none -v "$PWD/tests/fixtures:/data:ro" \
+  -e GITHUB_EVENT_PATH=/data/comment.json -e GITHUB_TOKEN=test plus9k:local
+```
+
 ## License
 
 The scripts and documentation in this project are released under the [GPLv3](LICENSE)

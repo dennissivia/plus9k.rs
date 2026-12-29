@@ -2,16 +2,25 @@ name: GitHub CI
 
 on:
   push:
-    tags:
-      - "!*"
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
-  job1:
+  test:
     runs-on: ubuntu-latest
-    name: Build, test and containerize
     steps:
-      - uses: actions/checkout@v1
-      - name: Build app
-        run: cargo build --verbose
-      - name: Run tests
-        run: cargo test --verbose
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: docker build -t plus9k:ci .
+      - name: Check the static image with an ordinary comment
+        run: |
+          docker run --rm --network none -v "$PWD/tests/fixtures:/data:ro" \
+            -e GITHUB_EVENT_PATH=/data/comment.json -e GITHUB_TOKEN=test plus9k:ci \
+            | grep -Fx 'Comment seems legit.'

@@ -1,5 +1,3 @@
-// extern crate serde_json;
-use plus9k;
 use std::env;
 
 fn main() {
@@ -9,5 +7,7 @@ fn main() {
     // optional, fine to have none
     let maybe_message = env::var("MESSAGE").ok();
 
-    plus9k::run(token, path, maybe_message);
+    if let Some(result) = plus9k::run(token, path, maybe_message) {
+        println!("{result}");
+    }
 }
