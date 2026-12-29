@@ -58,6 +58,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       packages: write
+    env:
+      IMAGE: ghcr.io/dennissivia/plus9k:${{ github.ref_name }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -66,8 +68,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          image="ghcr.io/dennissivia/plus9k:$GITHUB_REF_NAME"
           docker load -i plus9k.tar.gz
-          docker tag plus9k:ci "$image"
+          docker tag plus9k:ci "$IMAGE"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$image"
+          docker push "$IMAGE"
+      - name: Verify the tested image is publicly available
+        run: |
+          # An empty Docker config excludes the publishing credentials.
+          docker --config "$(mktemp -d)" pull "$IMAGE"
+          test "$(docker image inspect --format '{{.Id}}' "$IMAGE")" = \
+            "$(docker image inspect --format '{{.Id}}' plus9k:ci)"
