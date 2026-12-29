@@ -72,7 +72,20 @@ docker run --rm --network none -v "$PWD/tests/fixtures:/data:ro" \
 Update the Cargo version, lockfile, image tag in `action.yml` and example
 above together. Pushing a matching `vX.Y.Z` tag runs the checks and publishes
 the tested image to `ghcr.io/dennissivia/plus9k` with the same tag.
-Verify that an anonymous pull works before announcing the GitHub release.
+The publish job then pulls the tag without credentials and checks that
+the image ID matches the tested build.
+
+On the first push, GitHub Container Registry creates a private package by
+default. If the anonymous pull fails because the package is private, open
+the Plus9k package on GitHub and select **Package settings**. Under
+**Danger Zone**, select **Change visibility** and confirm **Public**.
+Follow [GitHub's package visibility instructions](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+and verify the existing tag before announcing the release. From the tagged
+checkout, run
+
+```sh
+docker --config "$(mktemp -d)" pull "ghcr.io/dennissivia/plus9k:$(git describe --tags --exact-match)"
+```
 
 ## License
 
