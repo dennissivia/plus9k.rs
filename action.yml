@@ -1,5 +1,5 @@
 name: "Plus9k"
-description: "Responds to +1 comments in issues"
+description: "A Rust and Docker example that replies to +1 comments through the GitHub API."
 author: "Dennis Sivia"
 branding:
   icon: 'thumbs-up'
