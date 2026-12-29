@@ -10,30 +10,35 @@ This action automatically replies to `+1` comments to let the user know that a m
 
 ## Usage
 
-Full production example:
+Run the action on newly created issue and pull request comments:
 
 ```yaml
-name: Plus9k - Rust
+name: Plus9k
 
-on: [issue_comment]
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
 
 jobs:
   plus9k:
-    name: Plus-9k
     runs-on: ubuntu-latest
     steps:
       - name: Run Plus 9k
+        uses: dennissivia/plus9k.rs@v1.1.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          MESSAGE: "Please do not use +1 comments :slightly_frowning_face:"
-        uses: docker://scepticulous/plus9:v1.0.0
+          message: "Please use a 👍 reaction instead of a +1 comment."
 ```
 
 ## Input
 
-* `GITHUB_TOKEN`-env-var is required
-* `GITHUB_EVENT_PATH`-env-var is automatically used behind the scenes
+The action requires `GITHUB_TOKEN` with permission to post issue comments.
+GitHub Actions supplies `GITHUB_EVENT_PATH`. Missing or unreadable events
+and failed requests cause the step to fail.
 
 ### Message
 
@@ -41,13 +46,12 @@ The default message is:
 ```text
 Thanks for supporting this discussion by sharing your opinion. ❤️
 Did you know? Dedicated +1-comments can make it hard to follow the discussion.
-
-Sharing your support via emoji reactions on comments avoids that problem
-and helps us get a complete picture of everybody's opinion.
+Sharing your support via emoji reactions on comments avoids that problem and helps us get a complete picture of everybody's opinion.
 Make sure to use a reaction next time to upvote an idea.
 ```
 
-It can be changed via the `MESSAGE` input, as shown in the example above.
+Set `with.message` to customize the reply. If it is empty or omitted,
+Plus9k uses the legacy `MESSAGE` environment variable or the default above.
 
 ## Building and testing
 
@@ -62,6 +66,13 @@ binary and the CA bundle used by Rustls. To check it offline, run
 docker run --rm --network none -v "$PWD/tests/fixtures:/data:ro" \
   -e GITHUB_EVENT_PATH=/data/comment.json -e GITHUB_TOKEN=test plus9k:local
 ```
+
+## Publishing
+
+Update the Cargo version, lockfile, image tag in `action.yml` and example
+above together. Pushing a matching `vX.Y.Z` tag runs the checks and publishes
+the tested image to `ghcr.io/dennissivia/plus9k` with the same tag.
+Verify that an anonymous pull works before announcing the GitHub release.
 
 ## License
 

@@ -1,0 +1,6 @@
+{
+  "action": "created",
+  "issue": { "id": 123, "number": 42 },
+  "repository": { "full_name": "example/project" },
+  "comment": { "id": 456, "body": "+1" }
+}

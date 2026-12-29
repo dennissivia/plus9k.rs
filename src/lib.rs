@@ -85,8 +85,12 @@ fn reply_request(token: &str, payload: &Payload, message: String) -> RequestBuil
 pub fn run(token: String, path: String, maybe_message: Option<String>) -> Option<String> {
     let message = get_message(maybe_message);
 
-    let contents = read_payload(path).ok()?;
-    let payload: Payload = serde_json::from_str(&contents).ok()?;
+    let contents = read_payload(path)
+        .inspect_err(|err| eprintln!("Cannot read GitHub event: {err}"))
+        .ok()?;
+    let payload: Payload = serde_json::from_str(&contents)
+        .inspect_err(|err| eprintln!("Invalid GitHub event: {err}"))
+        .ok()?;
 
     if should_reply(&payload) {
         match reply_request(&token, &payload, message)

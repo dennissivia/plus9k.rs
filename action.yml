@@ -1,6 +1,6 @@
 name: "Plus9k"
 description: "Responds to +1 comments in issues"
-author: "Dennis Sivia - https://github.com/scepticulous"
+author: "Dennis Sivia"
 branding:
   icon: 'thumbs-up'
   color: 'green'
@@ -10,4 +10,6 @@ inputs:
     required: false
 runs:
   using: "docker"
-  image:  "scepticulous/plus9k"
+  image: "docker://ghcr.io/dennissivia/plus9k:v1.1.0"
+  args:
+    - ${{ inputs.message }}
